@@ -16,14 +16,12 @@
 package org.efaps.esjp.admin.util;
 
 import java.sql.SQLException;
-import java.sql.Statement;
 
 import org.efaps.admin.datamodel.Type;
 import org.efaps.admin.event.Parameter;
 import org.efaps.admin.program.esjp.EFapsApplication;
 import org.efaps.admin.program.esjp.EFapsUUID;
 import org.efaps.db.Context;
-import org.efaps.db.transaction.ConnectionResource;
 import org.efaps.util.EFapsException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -33,6 +31,7 @@ import org.slf4j.LoggerFactory;
 public class AssociationUtil
     extends AbstractUtil
 {
+
     private static final Logger LOG = LoggerFactory.getLogger(AssociationUtil.class);
 
     public void assignAssociation(final Parameter _parameter)
@@ -44,7 +43,7 @@ public class AssociationUtil
             int i = 0;
             String typeStr = null;
             String associationId = null;
-            for (final var key: keys) {
+            for (final var key : keys) {
                 if (key.equals("type")) {
                     typeStr = values[i];
                 }
@@ -57,7 +56,6 @@ public class AssociationUtil
 
             final var type = Type.get(typeStr);
 
-            final Context context = Context.getThreadContext();
             final StringBuilder cmd = new StringBuilder()
                             .append("UPDATE ")
                             .append(type.getMainTable().getSqlTable())
@@ -69,19 +67,9 @@ public class AssociationUtil
                             .append(type.getAssociationAttribute().getSqlColNames().get(0))
                             .append(" IS NULL");
 
-            ConnectionResource con = null;
-            try {
-                con = context.getConnectionResource();
-                LOG.info("Updating Association with: {}", cmd);
-                Statement stmt = null;
-                try {
-                    stmt = con.createStatement();
-                    stmt.executeUpdate(cmd.toString());
-                } finally {
-                    if (stmt != null) {
-                        stmt.close();
-                    }
-                }
+            LOG.info("Updating Association with: {}", cmd);
+            try (var stmt = Context.readWriteConnection().createStatement()) {
+                stmt.executeUpdate(cmd.toString());
             } catch (final SQLException e) {
                 LOG.error("sql statement '" + cmd.toString() + "' not executable!", e);
             }

@@ -17,7 +17,6 @@ package org.efaps.esjp.admin.access;
 
 import java.sql.ResultSet;
 import java.sql.SQLException;
-import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
@@ -38,7 +37,6 @@ import org.efaps.admin.program.esjp.EFapsApplication;
 import org.efaps.admin.program.esjp.EFapsUUID;
 import org.efaps.db.Context;
 import org.efaps.db.Instance;
-import org.efaps.db.transaction.ConnectionResource;
 import org.efaps.util.EFapsException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -52,6 +50,7 @@ import org.slf4j.LoggerFactory;
 public abstract class Linked2ObjectAccessCheck_Base
     extends AbstractAccessCheck
 {
+
     /**
      * Logging instance used in this class.
      */
@@ -67,7 +66,8 @@ public abstract class Linked2ObjectAccessCheck_Base
         throws EFapsException
     {
         boolean ret = false;
-        // for create the accesscheck is send directly to SimpleAccessCheckOnType
+        // for create the accesscheck is send directly to
+        // SimpleAccessCheckOnType
         if (AccessTypeEnums.CREATE.getAccessType().equals(_accessType)) {
             final SimpleAccessCheckOnType accessCheck = new SimpleAccessCheckOnType();
             ret = accessCheck.checkAccess(_parameter, _instance, _accessType);
@@ -81,31 +81,24 @@ public abstract class Linked2ObjectAccessCheck_Base
             final Attribute toAttribute = type.getAttribute(toAttributeName);
             final StringBuilder cmd = new StringBuilder();
             cmd.append("select ").append(toAttribute.getSqlColNames().get(0))
-                .append(" from ").append(type.getMainTable().getSqlTable())
-                .append(" where ").append(fromAttribute.getSqlColNames().get(0)).append("=").append(_instance.getId());
+                            .append(" from ").append(type.getMainTable().getSqlTable())
+                            .append(" where ").append(fromAttribute.getSqlColNames().get(0)).append("=")
+                            .append(_instance.getId());
 
             if (type.getMainTable().getSqlColType() != null) {
                 cmd.append(" and ").append(type.getMainTable().getSqlColType()).append("=").append(type.getId());
             }
             long id = 0;
-            try {
-                final ConnectionResource con = Context.getThreadContext().getConnectionResource();
-               Linked2ObjectAccessCheck_Base.LOG.debug("Checking access with: {}", cmd);
-                Statement stmt = null;
-                try {
-                    stmt = con.createStatement();
-                    final ResultSet rs = stmt.executeQuery(cmd.toString());
-                    if (rs.next()) {
-                        id = rs.getLong(1);
-                    }
-                    rs.close();
-                } finally {
-                    if (stmt != null) {
-                        stmt.close();
-                    }
+
+            Linked2ObjectAccessCheck_Base.LOG.debug("Checking access with: {}", cmd);
+            try (var stmt = Context.readOnlyConnection().createStatement()) {
+                final ResultSet rs = stmt.executeQuery(cmd.toString());
+                if (rs.next()) {
+                    id = rs.getLong(1);
                 }
+                rs.close();
             } catch (final SQLException e) {
-               Linked2ObjectAccessCheck_Base.LOG.error("sql statement '" + cmd.toString() + "' not executable!", e);
+                LOG.error("Catched", e);
             }
             if (id > 0) {
                 final Instance instance = Instance.get(toAttribute.getLink(), id);
@@ -137,9 +130,9 @@ public abstract class Linked2ObjectAccessCheck_Base
         final Attribute toAttribute = type.getAttribute(toAttributeName);
         final StringBuilder cmd = new StringBuilder();
         cmd.append("select ").append(fromAttribute.getSqlColNames().get(0))
-                .append(", ").append(toAttribute.getSqlColNames().get(0))
-            .append(" from ").append(type.getMainTable().getSqlTable())
-            .append(" where ");
+                        .append(", ").append(toAttribute.getSqlColNames().get(0))
+                        .append(" from ").append(type.getMainTable().getSqlTable())
+                        .append(" where ");
         if (type.getMainTable().getSqlColType() != null) {
             cmd.append(type.getMainTable().getSqlColType()).append("=").append(type.getId()).append(" and ");
         }
@@ -149,39 +142,31 @@ public abstract class Linked2ObjectAccessCheck_Base
         }
         cmd.append("0)");
         final Map<Long, Set<Long>> relMap = new HashMap<>();
-        try {
-            final ConnectionResource con = Context.getThreadContext().getConnectionResource();
-           Linked2ObjectAccessCheck_Base.LOG.debug("Checking access with: {}", cmd);
-            Statement stmt = null;
-            try {
-                stmt = con.createStatement();
-                final ResultSet rs = stmt.executeQuery(cmd.toString());
-                while (rs.next()) {
-                    final long fromId = rs.getLong(1);
-                    final long toId = rs.getLong(2);
-                    final Set<Long> froms;
-                    if (relMap.containsKey(toId)) {
-                        froms = relMap.get(toId);
-                    } else {
-                        froms = new HashSet<>();
-                        relMap.put(toId, froms);
-                    }
-                    froms.add(fromId);
+
+        Linked2ObjectAccessCheck_Base.LOG.debug("Checking access with: {}", cmd);
+        try (var stmt = Context.readOnlyConnection().createStatement()) {
+            final ResultSet rs = stmt.executeQuery(cmd.toString());
+            while (rs.next()) {
+                final long fromId = rs.getLong(1);
+                final long toId = rs.getLong(2);
+                final Set<Long> froms;
+                if (relMap.containsKey(toId)) {
+                    froms = relMap.get(toId);
+                } else {
+                    froms = new HashSet<>();
+                    relMap.put(toId, froms);
                 }
-                rs.close();
-            } finally {
-                if (stmt != null) {
-                    stmt.close();
-                }
+                froms.add(fromId);
             }
+            rs.close();
         } catch (final SQLException e) {
-           Linked2ObjectAccessCheck_Base.LOG.error("sql statement '" + cmd.toString() + "' not executable!", e);
+            Linked2ObjectAccessCheck_Base.LOG.error("sql statement '" + cmd.toString() + "' not executable!", e);
         }
         final SimpleAccessCheckOnType accessCheck = new SimpleAccessCheckOnType();
 
         for (final Entry<Long, Set<Long>> entry : relMap.entrySet()) {
             final Instance instance = Instance.get(toAttribute.getLink(), entry.getKey());
-            final List<Instance>tmpInsts = new ArrayList<>();
+            final List<Instance> tmpInsts = new ArrayList<>();
             for (final Object instObj : _instances) {
                 if (entry.getValue().contains(((Instance) instObj).getId())) {
                     tmpInsts.add((Instance) instObj);

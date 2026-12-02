@@ -17,7 +17,6 @@ package org.efaps.esjp.admin.access;
 
 import java.sql.ResultSet;
 import java.sql.SQLException;
-import java.sql.Statement;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -45,7 +44,6 @@ import org.efaps.admin.user.Company;
 import org.efaps.admin.user.Role;
 import org.efaps.db.Context;
 import org.efaps.db.Instance;
-import org.efaps.db.transaction.ConnectionResource;
 import org.efaps.util.EFapsException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -63,6 +61,7 @@ import org.slf4j.LoggerFactory;
 public abstract class SimpleAccessCheckOnType_Base
     extends AbstractAccessCheck
 {
+
     /**
      * Logging instance used in this class.
      */
@@ -84,19 +83,17 @@ public abstract class SimpleAccessCheckOnType_Base
             if (permission.getAccessTypeIds().contains(_accessType.getId())) {
                 if (permission.getStatusIds().isEmpty()) {
                     ret = true;
+                } else if (AccessTypeEnums.CREATE.getAccessType().equals(_accessType)) {
+                    ret = true;
                 } else {
-                    if (AccessTypeEnums.CREATE.getAccessType().equals(_accessType)) {
-                        ret = true;
+                    final Status status = Evaluation.getStatus(_instance);
+                    if (status == null) {
+                        SimpleAccessCheckOnType_Base.LOG.error("No Status retrieved for evaluation on {}",
+                                        _instance);
+                        ret = Context.getThreadContext().getPerson().isAssigned(Role.get(
+                                        KernelSettings.USER_ROLE_ADMINISTRATION));
                     } else {
-                        final Status status = Evaluation.getStatus(_instance);
-                        if (status == null) {
-                            SimpleAccessCheckOnType_Base.LOG.error("No Status retrieved for evaluation on {}",
-                                            _instance);
-                            ret = Context.getThreadContext().getPerson().isAssigned(Role.get(
-                                            KernelSettings.USER_ROLE_ADMINISTRATION));
-                        } else {
-                            ret = permission.getStatusIds().contains(status.getId());
-                        }
+                        ret = permission.getStatusIds().contains(status.getId());
                     }
                 }
             }
@@ -108,9 +105,9 @@ public abstract class SimpleAccessCheckOnType_Base
      * Check for the instance object if the current context user has the access
      * defined in the list of access types against the eFaps DataBase.
      *
-     * @param _parameter    Parameter as passed by the eFaps API
-     * @param _instance     instance to check for access for
-     * @param _accessType   accesstyep to check the access for
+     * @param _parameter Parameter as passed by the eFaps API
+     * @param _instance instance to check for access for
+     * @param _accessType accesstyep to check the access for
      * @return true if access is granted, else false
      * @throws EFapsException on error
      */
@@ -135,18 +132,18 @@ public abstract class SimpleAccessCheckOnType_Base
         boolean noCompCheck = false;
         if (type.isCheckStatus() && !_accessType.equals(AccessTypeEnums.CREATE.getAccessType())) {
             cmd.append(" join T_ACCESSSET2STATUS on T_ACCESSSET2USER.ACCESSSET = T_ACCESSSET2STATUS.ACCESSSET")
-                .append(" join ").append(type.getMainTable().getSqlTable())
-                .append(" on ").append(type.getMainTable().getSqlTable()).append(".")
-                .append(type.getStatusAttribute().getSqlColNames().get(0))
-                .append(" = T_ACCESSSET2STATUS.ACCESSSTATUS");
+                            .append(" join ").append(type.getMainTable().getSqlTable())
+                            .append(" on ").append(type.getMainTable().getSqlTable()).append(".")
+                            .append(type.getStatusAttribute().getSqlColNames().get(0))
+                            .append(" = T_ACCESSSET2STATUS.ACCESSSTATUS");
         } else if ((type.isCompanyDependent() || type.hasAssociation()) && type.getMainTable().getSqlColType() != null
                         && !_accessType.equals(AccessTypeEnums.CREATE.getAccessType())) {
             // in case that it is companydependent but not status
             cmd.append(" join T_ACCESSSET2DMTYPE on T_ACCESSSET2USER.ACCESSSET = T_ACCESSSET2DMTYPE.ACCESSSET ")
-                .append(" join ").append(type.getMainTable().getSqlTable())
-                .append(" on ").append(type.getMainTable().getSqlTable()).append(".")
-                .append(type.getMainTable().getSqlColType())
-                .append(" = T_ACCESSSET2DMTYPE.DMTYPE ");
+                            .append(" join ").append(type.getMainTable().getSqlTable())
+                            .append(" on ").append(type.getMainTable().getSqlTable()).append(".")
+                            .append(type.getMainTable().getSqlColType())
+                            .append(" = T_ACCESSSET2DMTYPE.DMTYPE ");
         } else {
             noCompCheck = true;
         }
@@ -178,7 +175,7 @@ public abstract class SimpleAccessCheckOnType_Base
                 SimpleAccessCheckOnType_Base.LOG.error("Cannot check for Company on type '{}'", type);
             } else {
                 cmd.append(" and ").append(type.getMainTable().getSqlTable()).append(".")
-                    .append(type.getCompanyAttribute().getSqlColNames().get(0)).append(" in (");
+                                .append(type.getCompanyAttribute().getSqlColNames().get(0)).append(" in (");
                 boolean first = true;
                 for (final Long compId : context.getPerson().getCompanies()) {
                     if (first) {
@@ -256,13 +253,13 @@ public abstract class SimpleAccessCheckOnType_Base
         return ret;
     }
 
-
     /**
-     * Method to check the access for a list of instances against the efaps DataBase.
+     * Method to check the access for a list of instances against the efaps
+     * DataBase.
      *
-     * @param _parameter    Parameter as passed by the eFaps API
-     * @param _instances    instances to be checked
-     * @param _accessType   type of access
+     * @param _parameter Parameter as passed by the eFaps API
+     * @param _instances instances to be checked
+     * @param _accessType type of access
      * @return map of access to boolean
      * @throws EFapsException on error
      */
@@ -280,22 +277,23 @@ public abstract class SimpleAccessCheckOnType_Base
             final Set<Role> localRoles = new HashSet<>();
             final StringBuilder cmd = new StringBuilder();
             cmd.append("select ").append(type.getMainTable().getSqlTable()).append(".ID ")
-                .append(" from T_ACCESSSET2USER ");
+                            .append(" from T_ACCESSSET2USER ");
 
             boolean noCompCheck = false;
             if (type.isCheckStatus()) {
                 cmd.append(" join T_ACCESSSET2STATUS on T_ACCESSSET2USER.ACCESSSET = T_ACCESSSET2STATUS.ACCESSSET")
-                    .append(" join ").append(type.getMainTable().getSqlTable()).append(" on ")
-                    .append(type.getMainTable().getSqlTable()).append(".")
-                    .append(type.getStatusAttribute().getSqlColNames().get(0))
-                    .append(" = T_ACCESSSET2STATUS.ACCESSSTATUS");
-            } else if ((type.isCompanyDependent() || type.hasAssociation()) && type.getMainTable().getSqlColType() != null) {
+                                .append(" join ").append(type.getMainTable().getSqlTable()).append(" on ")
+                                .append(type.getMainTable().getSqlTable()).append(".")
+                                .append(type.getStatusAttribute().getSqlColNames().get(0))
+                                .append(" = T_ACCESSSET2STATUS.ACCESSSTATUS");
+            } else if ((type.isCompanyDependent() || type.hasAssociation())
+                            && type.getMainTable().getSqlColType() != null) {
                 // in case that it is companydependent but not status
                 cmd.append(" join T_ACCESSSET2DMTYPE on T_ACCESSSET2USER.ACCESSSET = T_ACCESSSET2DMTYPE.ACCESSSET ")
-                    .append(" join ").append(type.getMainTable().getSqlTable())
-                    .append(" on ").append(type.getMainTable().getSqlTable()).append(".")
-                    .append(type.getMainTable().getSqlColType())
-                    .append(" = T_ACCESSSET2DMTYPE.DMTYPE ");
+                                .append(" join ").append(type.getMainTable().getSqlTable())
+                                .append(" on ").append(type.getMainTable().getSqlTable()).append(".")
+                                .append(type.getMainTable().getSqlColType())
+                                .append(" = T_ACCESSSET2DMTYPE.DMTYPE ");
             } else {
                 noCompCheck = true;
             }
@@ -324,7 +322,7 @@ public abstract class SimpleAccessCheckOnType_Base
                     SimpleAccessCheckOnType_Base.LOG.error("Cannot check for Company on type '{}'", type);
                 } else {
                     cmd.append(" and ").append(type.getMainTable().getSqlTable()).append(".")
-                        .append(type.getCompanyAttribute().getSqlColNames().get(0)).append(" in (");
+                                    .append(type.getCompanyAttribute().getSqlColNames().get(0)).append(" in (");
                     boolean first = true;
                     for (final Long compId : context.getPerson().getCompanies()) {
                         if (first) {
@@ -343,7 +341,7 @@ public abstract class SimpleAccessCheckOnType_Base
                     SimpleAccessCheckOnType_Base.LOG.error("Cannot check for Company on type '{}'", type);
                 } else {
                     cmd.append(" and ").append(type.getMainTable().getSqlTable()).append(".")
-                        .append(type.getAssociationAttribute().getSqlColNames().get(0)).append(" in (");
+                                    .append(type.getAssociationAttribute().getSqlColNames().get(0)).append(" in (");
                     boolean first = true;
                     for (final Long compId : context.getPerson().getCompanies()) {
                         final Association association = Association.evaluate(type, compId);
@@ -396,27 +394,15 @@ public abstract class SimpleAccessCheckOnType_Base
 
             final Set<Long> idList = new HashSet<>();
 
-            ConnectionResource con = null;
-            try {
-                con = context.getConnectionResource();
+            try (var stmt = Context.readOnlyConnection().createStatement()) {
+                SimpleAccessCheckOnType_Base.LOG.debug("Checking access with: {}", cmd);
 
-                Statement stmt = null;
-                try {
-                    SimpleAccessCheckOnType_Base.LOG.debug("Checking access with: {}", cmd);
-                    stmt = con.createStatement();
+                final ResultSet rs = stmt.executeQuery(cmd.toString());
 
-                    final ResultSet rs = stmt.executeQuery(cmd.toString());
-
-                    while (rs.next()) {
-                        idList.add(rs.getLong(1));
-                    }
-                    rs.close();
-
-                } finally {
-                    if (stmt != null) {
-                        stmt.close();
-                    }
+                while (rs.next()) {
+                    idList.add(rs.getLong(1));
                 }
+                rs.close();
             } catch (final SQLException e) {
                 SimpleAccessCheckOnType_Base.LOG.error("sql statement '" + cmd.toString() + "' not executable!", e);
             } finally {
@@ -435,6 +421,7 @@ public abstract class SimpleAccessCheckOnType_Base
 
     /**
      * Method that queries against the database.
+     *
      * @param _parameter Parameter as passed by the eFasp API
      * @param _context Context
      * @param _cmd cmd
@@ -447,24 +434,14 @@ public abstract class SimpleAccessCheckOnType_Base
         throws EFapsException
     {
         boolean hasAccess = false;
-
-        ConnectionResource con = null;
-        try {
-            con = _context.getConnectionResource();
-            SimpleAccessCheckOnType_Base.LOG.debug("Checking access with: {}", _cmd);
-            Statement stmt = null;
-            try {
-                stmt = con.createStatement();
-                final ResultSet rs = stmt.executeQuery(_cmd.toString());
-                if (rs.next()) {
-                    hasAccess = rs.getLong(1) > 0 ? true : false;
-                }
-                rs.close();
-            } finally {
-                if (stmt != null) {
-                    stmt.close();
-                }
+        SimpleAccessCheckOnType_Base.LOG.debug("Checking access with: {}", _cmd);
+        try (var stmt = Context.readOnlyConnection().createStatement()) {
+            final ResultSet rs = stmt.executeQuery(_cmd.toString());
+            if (rs.next()) {
+                hasAccess = rs.getLong(1) > 0 ? true : false;
             }
+            rs.close();
+
         } catch (final SQLException e) {
             SimpleAccessCheckOnType_Base.LOG.error("sql statement '" + _cmd.toString() + "' not executable!", e);
         }

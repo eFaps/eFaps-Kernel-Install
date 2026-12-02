@@ -17,7 +17,6 @@ package org.efaps.esjp.admin.access;
 
 import java.sql.ResultSet;
 import java.sql.SQLException;
-import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
@@ -57,7 +56,6 @@ import org.efaps.db.InstanceQuery;
 import org.efaps.db.MultiPrintQuery;
 import org.efaps.db.PrintQuery;
 import org.efaps.db.QueryBuilder;
-import org.efaps.db.transaction.ConnectionResource;
 import org.efaps.esjp.admin.common.systemconfiguration.KernelConfigurations;
 import org.efaps.esjp.common.properties.PropertiesUtil;
 import org.efaps.esjp.common.uiform.Create;
@@ -70,37 +68,44 @@ import org.efaps.util.cache.CacheReloadException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-
 /**
  * This Class is used to check if a user can Access this Object.<br>
  * The method execute is called with the Instance and the Accesstype as
  * parameters. For the instance object it is checked if the current context user
  * has the access defined in the list of access types.<br/>
- * To function the Attribute "AccessCheck4Object" + n (0-100) must be added to the
- * kernel SystemConfiguration containing a PropertyMap.
+ * To function the Attribute "AccessCheck4Object" + n (0-100) must be added to
+ * the kernel SystemConfiguration containing a PropertyMap.
  * <table>
  * <tr>
- * <th>Property</th><th>Value</th><th>Description</th>
+ * <th>Property</th>
+ * <th>Value</th>
+ * <th>Description</th>
  * </tr>
  * <tr>
- * <td>[TYPENAME].Person.InRole</td><td>List of ";"-separated Roles </td>
- * <td>The Roles that must be assigned to a Person to be be shown in the dropdown
- * used to assign an access.</td>
+ * <td>[TYPENAME].Person.InRole</td>
+ * <td>List of ";"-separated Roles</td>
+ * <td>The Roles that must be assigned to a Person to be be shown in the
+ * dropdown used to assign an access.</td>
  * </tr>
  * <tr>
- * <td>[TYPENAME].Roles.AsList</td><td>List of ";"-separated Roles </td>
- * <td>The Roles that will be shown in the dropdown used to assign an access.</td>
+ * <td>[TYPENAME].Roles.AsList</td>
+ * <td>List of ";"-separated Roles</td>
+ * <td>The Roles that will be shown in the dropdown used to assign an
+ * access.</td>
  * </tr>
  * <tr>
- * <td>[TYPENAME].Person.SimpleAccess4Type</td><td>List of ";"-separated Persons </td>
+ * <td>[TYPENAME].Person.SimpleAccess4Type</td>
+ * <td>List of ";"-separated Persons</td>
  * <td>The Persons for whom the simple access will always be applied.</td>
  * </tr>
  * <tr>
- * <td>[TYPENAME].Role.SimpleAccess4Type</td><td>List of ";"-separated Roles </td>
+ * <td>[TYPENAME].Role.SimpleAccess4Type</td>
+ * <td>List of ";"-separated Roles</td>
  * <td>The Role for which the simple access will always be applied.</td>
  * </tr>
  * <tr>
- * <td>[TYPENAME].Group.SimpleAccess4Type</td><td>List of ";"-separated Groups </td>
+ * <td>[TYPENAME].Group.SimpleAccess4Type</td>
+ * <td>List of ";"-separated Groups</td>
  * <td>The Groups for which the simple access will always be applied.</td>
  * </tr>
  * </table>
@@ -114,6 +119,7 @@ import org.slf4j.LoggerFactory;
 public abstract class AccessCheck4Object_Base
     extends AbstractAccessCheck
 {
+
     /**
      * Logging instance used in this class.
      */
@@ -129,7 +135,7 @@ public abstract class AccessCheck4Object_Base
         throws EFapsException
     {
         boolean ret = false;
-        //create
+        // create
         if (check4SimpleAccessCheck(_parameter, _instance)) {
             ret = getSimpleAccess4Type(_parameter).checkAccess(_parameter, _instance, _accessType);
         } else {
@@ -139,9 +145,9 @@ public abstract class AccessCheck4Object_Base
     }
 
     /**
-     * @param _parameter    Parameter as passed by the eFaps API
-     * @param _instance     Instance of the object the access is checked on
-     * @param _accessType   type of access
+     * @param _parameter Parameter as passed by the eFaps API
+     * @param _instance Instance of the object the access is checked on
+     * @param _accessType type of access
      * @return true if access, else false
      * @throws EFapsException on error
      */
@@ -153,11 +159,11 @@ public abstract class AccessCheck4Object_Base
         boolean ret = false;
         final StringBuilder cmd = new StringBuilder();
         cmd.append("select count(*) ")
-            .append(" from T_ACCESS4OBJ ")
-            .append(" inner join T_ACCESSSET2TYPE on T_ACCESSSET2TYPE.ACCESSSET = ACCSETID ")
-            .append(" where accesstype=").append(_accessType.getId())
-            .append(" and TYPEID = ").append(_instance.getType().getId())
-            .append(" and OBJID =").append(_instance.getId());
+                        .append(" from T_ACCESS4OBJ ")
+                        .append(" inner join T_ACCESSSET2TYPE on T_ACCESSSET2TYPE.ACCESSSET = ACCSETID ")
+                        .append(" where accesstype=").append(_accessType.getId())
+                        .append(" and TYPEID = ").append(_instance.getType().getId())
+                        .append(" and OBJID =").append(_instance.getId());
 
         final Context context = Context.getThreadContext();
         cmd.append(" and PERSID in (").append(context.getPersonId());
@@ -169,25 +175,14 @@ public abstract class AccessCheck4Object_Base
         }
         cmd.append(")");
 
-        ConnectionResource con = null;
-        try {
-            con = Context.getThreadContext().getConnectionResource();
-
-            Statement stmt = null;
-            try {
-                stmt = con.createStatement();
-                final ResultSet rs = stmt.executeQuery(cmd.toString());
-                if (rs.next()) {
-                    ret = rs.getLong(1) > 0 ? true : false;
-                }
-                rs.close();
-            } finally {
-                if (stmt != null) {
-                    stmt.close();
-                }
+        try (var stmt = Context.readOnlyConnection().createStatement()) {
+            final ResultSet rs = stmt.executeQuery(cmd.toString());
+            if (rs.next()) {
+                ret = rs.getLong(1) > 0 ? true : false;
             }
+            rs.close();
         } catch (final SQLException e) {
-           AccessCheck4Object_Base.LOG.error("sql statement '" + cmd.toString() + "' not executable!", e);
+            AccessCheck4Object_Base.LOG.error("sql statement '" + cmd.toString() + "' not executable!", e);
         }
         return ret;
     }
@@ -224,9 +219,9 @@ public abstract class AccessCheck4Object_Base
     }
 
     /**
-     * @param _parameter    Parameter as passed by the eFaps API
-     * @param _instances    Instances to be checked
-     * @param _accessType   access type
+     * @param _parameter Parameter as passed by the eFaps API
+     * @param _instances Instances to be checked
+     * @param _accessType access type
      * @return Mapping of access rights
      * @throws EFapsException on error
      */
@@ -252,11 +247,11 @@ public abstract class AccessCheck4Object_Base
             }
         }
         cmd.append("select TYPEID, OBJID ")
-            .append(" from T_ACCESS4OBJ ")
-            .append(" inner join T_ACCESSSET2TYPE on T_ACCESSSET2TYPE.ACCESSSET = ACCSETID ")
-            .append(" where (accesstype=").append(_accessType.getId()).append(") and (");
+                        .append(" from T_ACCESS4OBJ ")
+                        .append(" inner join T_ACCESSSET2TYPE on T_ACCESSSET2TYPE.ACCESSSET = ACCSETID ")
+                        .append(" where (accesstype=").append(_accessType.getId()).append(") and (");
         boolean first = true;
-        for (final Entry<Long, List<Long>>entry : typeid2objectids.entrySet()) {
+        for (final Entry<Long, List<Long>> entry : typeid2objectids.entrySet()) {
             if (first) {
                 first = false;
             } else {
@@ -284,24 +279,14 @@ public abstract class AccessCheck4Object_Base
         }
         cmd.append(")");
         final Set<Instance> instan = new HashSet<>();
-        ConnectionResource con = null;
-        try {
-            con = context.getConnectionResource();
-            Statement stmt = null;
-            try {
-                stmt = con.createStatement();
-                final ResultSet rs = stmt.executeQuery(cmd.toString());
-                while (rs.next()) {
-                    instan.add(Instance.get(Type.get(rs.getLong(1)), rs.getLong(2)));
-                }
-                rs.close();
-            } finally {
-                if (stmt != null) {
-                    stmt.close();
-                }
+        try (var stmt = Context.readOnlyConnection().createStatement()) {
+            final ResultSet rs = stmt.executeQuery(cmd.toString());
+            while (rs.next()) {
+                instan.add(Instance.get(Type.get(rs.getLong(1)), rs.getLong(2)));
             }
+            rs.close();
         } catch (final SQLException e) {
-           AccessCheck4Object_Base.LOG.error("sql statement '" + cmd.toString() + "' not executable!", e);
+            AccessCheck4Object_Base.LOG.error("sql statement '" + cmd.toString() + "' not executable!", e);
         } finally {
             for (final Object inst : _instances) {
                 ret.put((Instance) inst, instan.contains(inst));
@@ -312,9 +297,10 @@ public abstract class AccessCheck4Object_Base
 
     /**
      * Check if the simple access must be applied.
-     * @param _parameter    Parameter as passed by the eFasp API
-     * @param _instance     instance to be checked for simple access
-     * @return  true if simple access else false
+     *
+     * @param _parameter Parameter as passed by the eFasp API
+     * @param _instance instance to be checked for simple access
+     * @return true if simple access else false
      * @throws EFapsException on error
      */
     protected boolean check4SimpleAccessCheck(final Parameter _parameter,
@@ -338,11 +324,13 @@ public abstract class AccessCheck4Object_Base
                                     && Context.getThreadContext().getPerson().hasChildPerson((Person) userObj)) {
                         ret = true;
                         break;
-                    } else if (userObj instanceof Role
+                    }
+                    if (userObj instanceof Role
                                     && Context.getThreadContext().getPerson().isAssigned((Role) userObj)) {
                         ret = true;
                         break;
-                    } else if (userObj instanceof Group
+                    }
+                    if (userObj instanceof Group
                                     && Context.getThreadContext().getPerson().isAssigned((Group) userObj)) {
                         ret = true;
                         break;
@@ -363,7 +351,6 @@ public abstract class AccessCheck4Object_Base
     {
         return new SimpleAccessCheckOnType();
     }
-
 
     /**
      * @return new Access4ObjectCreate()
@@ -531,9 +518,11 @@ public abstract class AccessCheck4Object_Base
     }
 
     /**
-     * On delete of a Access4Object check if ti is permitted to delete the laste one.
-     * @param _parameter    Paramater as passed by the eFasp API
-     * @return  new Return
+     * On delete of a Access4Object check if ti is permitted to delete the laste
+     * one.
+     *
+     * @param _parameter Paramater as passed by the eFasp API
+     * @return new Return
      * @throws EFapsException on error
      */
     public Return deleteOverrideTrigger(final Parameter _parameter)
@@ -573,10 +562,10 @@ public abstract class AccessCheck4Object_Base
     }
 
     /**
-     * Delete override trigger for object.
-     * On deletion of the object remove all access4object and
-     * - if a delete accessobject is defined add this one
-     * - if no defined delete object
+     * Delete override trigger for object. On deletion of the object remove all
+     * access4object and - if a delete accessobject is defined add this one - if
+     * no defined delete object
+     *
      * @param _parameter the parameter
      * @return the return
      * @throws EFapsException the e faps exception
@@ -614,10 +603,10 @@ public abstract class AccessCheck4Object_Base
     }
 
     /**
-     * @param _parameter    Parameter as passed by the eFaps API
-     * @param _instance     instance of the object
-     * @param _persId       id of the person
-     * @param _accSetId     id of the accessSet
+     * @param _parameter Parameter as passed by the eFaps API
+     * @param _instance instance of the object
+     * @param _persId id of the person
+     * @param _accSetId id of the accessSet
      * @return Instance
      * @throws EFapsException on error
      */
@@ -642,7 +631,7 @@ public abstract class AccessCheck4Object_Base
 
     /**
      * @param _parameter Paramter as passed by the eFaps API
-     * @return  Properties
+     * @return Properties
      * @throws EFapsException on error
      */
     protected Properties getProperties(final Parameter _parameter)
@@ -652,8 +641,8 @@ public abstract class AccessCheck4Object_Base
     }
 
     /**
-     * Insert access for object trigger. Shoul be executed on after
-     * insert of the object.
+     * Insert access for object trigger. Shoul be executed on after insert of
+     * the object.
      *
      * @param _parameter the parameter
      * @return the return
@@ -729,6 +718,7 @@ public abstract class AccessCheck4Object_Base
     public class Access4ObjectCreate
         extends Create
     {
+
         @Override
         protected void add2basicInsert(final Parameter _parameter,
                                        final Insert _insert)

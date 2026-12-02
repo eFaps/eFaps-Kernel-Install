@@ -17,7 +17,6 @@ package org.efaps.esjp.common.history.status;
 
 import java.sql.ResultSet;
 import java.sql.SQLException;
-import java.sql.Statement;
 import java.time.LocalDate;
 import java.util.HashMap;
 import java.util.Map;
@@ -36,7 +35,6 @@ import org.efaps.db.Context;
 import org.efaps.db.Instance;
 import org.efaps.db.MultiPrintQuery;
 import org.efaps.db.QueryBuilder;
-import org.efaps.db.transaction.ConnectionResource;
 import org.efaps.esjp.ci.CICommon;
 import org.efaps.esjp.db.InstanceUtils;
 import org.efaps.util.EFapsException;
@@ -50,6 +48,7 @@ import org.slf4j.LoggerFactory;
 @EFapsApplication("eFaps-Kernel")
 public abstract class StatusHistory_Base
 {
+
     private static final Logger LOG = LoggerFactory.getLogger(StatusHistory.class);
 
     public Return getFieldValue(final Parameter _parameter)
@@ -81,23 +80,24 @@ public abstract class StatusHistory_Base
             final Status status = Status.get(multi.<Long>getAttribute(CICommon.HistoryStatus.StatusLink));
             final Person creator = multi.getAttribute(CICommon.HistoryStatus.Creator);
             html.append("<li style=\"border: 2px solid;border-radius: 20px;padding: 5px;")
-                    .append("display: flex;flex-direction: column;text-align: center;position: relative;");
+                            .append("display: flex;flex-direction: column;text-align: center;position: relative;");
             if (first) {
                 html.append("margin: 0 0 10px 0;\">");
                 first = false;
             } else {
                 html.append("margin: 0 0 10px 30px;\">");
                 html.append("<span style=\"border-top: 6px solid;position: absolute;left: -36px;top: 26px;")
-                    .append("width: 20px;height: 20px;border-right: 6px solid;transform: rotate(45deg);\"></span>");
+                                .append("width: 20px;height: 20px;border-right: 6px solid;transform: rotate(45deg);\"></span>");
             }
             html.append("<span style=\"font-weight: bold;padding: 5px;font-size: large;\">")
-                    .append(status.getLabel()).append("</span>")
-                .append("<span style=\"padding: 5px;\">")
-                    .append(creator.getFirstName()).append(" ").append(creator.getLastName()).append("</span>")
-                .append("<span style=\"padding: 5px;\">")
-                    .append(created.withChronology(Context.getThreadContext().getChronology()).toString(formatter))
-                .append("</span>")
-                .append("</li>");
+                            .append(status.getLabel()).append("</span>")
+                            .append("<span style=\"padding: 5px;\">")
+                            .append(creator.getFirstName()).append(" ").append(creator.getLastName()).append("</span>")
+                            .append("<span style=\"padding: 5px;\">")
+                            .append(created.withChronology(Context.getThreadContext().getChronology())
+                                            .toString(formatter))
+                            .append("</span>")
+                            .append("</li>");
         }
         html.append("</ul>");
 
@@ -108,7 +108,8 @@ public abstract class StatusHistory_Base
     /**
      *
      * @param _parameter Parameter
-     * @param _date    the date to be evaluated, mining what status did the object have on the given date
+     * @param _date the date to be evaluated, mining what status did the object
+     *            have on the given date
      * @param _minDate just a minimum value to be included in the evaluation
      * @param typeIds ids to be filterd for
      * @return mapping
@@ -124,7 +125,7 @@ public abstract class StatusHistory_Base
         final LocalDate minDate = minimumDate == null ? date.minusYears(1) : minimumDate;
 
         final Map<Instance, Long> inst2status = new HashMap<>();
-        final Context context = Context.getThreadContext();
+        Context.getThreadContext();
         final StringBuilder cmd = new StringBuilder()
                         .append("SELECT")
                         .append(" DISTINCT ON (geninstid) geninstid,")
@@ -133,32 +134,22 @@ public abstract class StatusHistory_Base
                         .append(" t_cmhistorystatus")
                         .append(" LEFT JOIN t_cmgeninst ON t_cmgeninst.id = t_cmhistorystatus.genInstId")
                         .append(" WHERE t_cmhistorystatus.created < '")
-                            .append(date.plusDays(1)).append("'")
+                        .append(date.plusDays(1)).append("'")
                         .append(" AND t_cmhistorystatus.created > '").append(minDate).append("'")
                         .append(" AND t_cmgeninst.insttypeid IN (").append(StringUtils.join(typeIds, ",")).append(")")
                         .append(" ORDER BY geninstid, created DESC");
 
-        ConnectionResource con = null;
-        try {
-            con = context.getConnectionResource();
-            LOG.debug("Querying StatusHistory with: {}", cmd);
-            Statement stmt = null;
-            try {
-                stmt = con.createStatement();
-                final ResultSet rs = stmt.executeQuery(cmd.toString());
-                while (rs.next()) {
-                    final long statusid = rs.getLong(2);
-                    final long insttypeid = rs.getLong(3);
-                    final long instid = rs.getLong(4);
-                    final Instance inst = Instance.get(Type.get(insttypeid), instid);
-                    inst2status.put(inst, statusid);
-                }
-                rs.close();
-            } finally {
-                if (stmt != null) {
-                    stmt.close();
-                }
+        LOG.debug("Querying StatusHistory with: {}", cmd);
+        try (var stmt = Context.readOnlyConnection().createStatement()) {
+            final ResultSet rs = stmt.executeQuery(cmd.toString());
+            while (rs.next()) {
+                final long statusid = rs.getLong(2);
+                final long insttypeid = rs.getLong(3);
+                final long instid = rs.getLong(4);
+                final Instance inst = Instance.get(Type.get(insttypeid), instid);
+                inst2status.put(inst, statusid);
             }
+            rs.close();
         } catch (final SQLException e) {
             LOG.error("sql statement '" + cmd.toString() + "' not executable!", e);
         }

@@ -17,7 +17,6 @@ package org.efaps.esjp.common.history;
 
 import java.sql.ResultSet;
 import java.sql.SQLException;
-import java.sql.Statement;
 
 import org.efaps.admin.datamodel.Type;
 import org.efaps.admin.event.Parameter;
@@ -26,7 +25,6 @@ import org.efaps.admin.program.esjp.EFapsApplication;
 import org.efaps.admin.program.esjp.EFapsUUID;
 import org.efaps.db.Context;
 import org.efaps.db.Instance;
-import org.efaps.db.transaction.ConnectionResource;
 import org.efaps.esjp.db.InstanceUtils;
 import org.efaps.util.EFapsException;
 import org.slf4j.Logger;
@@ -48,9 +46,9 @@ public class DeleteOverwriteTrigger
             if (type.isCheckStatus()) {
 
                 final var sqlTable = type.getMainTable();
-                var columnName = type.getStatusAttribute().getSqlColNames().get(0);
+                type.getStatusAttribute().getSqlColNames().get(0);
 
-                final Context context = Context.getThreadContext();
+                Context.getThreadContext();
                 final StringBuilder cmd = new StringBuilder()
                                 .append("SELECT")
                                 .append(" DISTINCT ON (geninstid) geninstid,")
@@ -60,26 +58,17 @@ public class DeleteOverwriteTrigger
                                 .append(" WHERE ID = ")
                                 .append(instance.getId());
 
-                ConnectionResource con = null;
-                try {
-                    con = context.getConnectionResource();
-                    LOG.debug("Querying StatusHistory with: {}", cmd);
-                    Statement stmt = null;
-                    try {
-                        stmt = con.createStatement();
-                        final ResultSet rs = stmt.executeQuery(cmd.toString());
-                        while (rs.next()) {
-                            rs.getLong(2);
-                            final long insttypeid = rs.getLong(3);
-                            final long instid = rs.getLong(4);
-                            Instance.get(Type.get(insttypeid), instid);
-                        }
-                        rs.close();
-                    } finally {
-                        if (stmt != null) {
-                            stmt.close();
-                        }
+                LOG.debug("Querying StatusHistory with: {}", cmd);
+                try (var stmt = Context.readOnlyConnection().createStatement()) {
+                    final ResultSet rs = stmt.executeQuery(cmd.toString());
+                    while (rs.next()) {
+                        rs.getLong(2);
+                        final long insttypeid = rs.getLong(3);
+                        final long instid = rs.getLong(4);
+                        Instance.get(Type.get(insttypeid), instid);
                     }
+                    rs.close();
+
                 } catch (final SQLException e) {
                     LOG.error("sql statement '" + cmd.toString() + "' not executable!", e);
                 }

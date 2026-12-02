@@ -126,7 +126,7 @@
     <dependencies>
         <dependency>
             <groupId>org.efaps</groupId>
-            <artifactId>efaps-kernel</artifactId>
+            <artifactId>efaps-core</artifactId>
             <version>${efaps.app.dependencies}</version>
             <exclusions>
                 <exclusion>

@@ -17,7 +17,6 @@ package org.efaps.esjp.admin.access;
 
 import java.sql.ResultSet;
 import java.sql.SQLException;
-import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -42,21 +41,22 @@ import org.efaps.db.MultiPrintQuery;
 import org.efaps.db.PrintQuery;
 import org.efaps.db.QueryBuilder;
 import org.efaps.db.SelectBuilder;
-import org.efaps.db.transaction.ConnectionResource;
 import org.efaps.util.EFapsException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-
 /**
- * To function the Attribute "AccessCheck4Object" + n (0-100) must be added to the
- * kernel SystemConfiguration containing a PropertyMap.
+ * To function the Attribute "AccessCheck4Object" + n (0-100) must be added to
+ * the kernel SystemConfiguration containing a PropertyMap.
  * <table>
  * <tr>
- * <th>Property</th><th>Value</th><th>Description</th>
+ * <th>Property</th>
+ * <th>Value</th>
+ * <th>Description</th>
  * </tr>
  * <tr>
- * <td>[TYPENAME].ParentAttribute</td><td>String</td>
+ * <td>[TYPENAME].ParentAttribute</td>
+ * <td>String</td>
  * <td>Name of the attribute that links to the parent object.</td>
  * </tr>
  * </table>
@@ -68,6 +68,7 @@ import org.slf4j.LoggerFactory;
 public abstract class InheritAccessCheck4Object_Base
     extends AccessCheck4Object
 {
+
     /**
      * Logging instance used in this class.
      */
@@ -83,30 +84,20 @@ public abstract class InheritAccessCheck4Object_Base
         throws EFapsException
     {
         boolean ret = false;
-        // check if for this object something is defined, if not go for the parent object
+        // check if for this object something is defined, if not go for the
+        // parent object
         final StringBuilder cmd = new StringBuilder();
         cmd.append("select count(*) ")
-            .append(" from T_ACCESS4OBJ ")
-            .append(" where TYPEID = ").append(_instance.getType().getId())
-            .append(" and OBJID =").append(_instance.getId());
+                        .append(" from T_ACCESS4OBJ ")
+                        .append(" where TYPEID = ").append(_instance.getType().getId())
+                        .append(" and OBJID =").append(_instance.getId());
 
-        ConnectionResource con = null;
-        try {
-            con = Context.getThreadContext().getConnectionResource();
-
-            Statement stmt = null;
-            try {
-                stmt = con.createStatement();
-                final ResultSet rs = stmt.executeQuery(cmd.toString());
-                if (rs.next()) {
-                    ret = rs.getLong(1) > 0 ? true : false;
-                }
-                rs.close();
-            } finally {
-                if (stmt != null) {
-                    stmt.close();
-                }
+        try (var stmt = Context.readOnlyConnection().createStatement()) {
+            final ResultSet rs = stmt.executeQuery(cmd.toString());
+            if (rs.next()) {
+                ret = rs.getLong(1) > 0 ? true : false;
             }
+            rs.close();
         } catch (final SQLException e) {
             InheritAccessCheck4Object_Base.LOG.error("sql statement '" + cmd.toString() + "' not executable!", e);
         }
@@ -133,7 +124,7 @@ public abstract class InheritAccessCheck4Object_Base
     {
         boolean ret = false;
         final AccessType accessType = (AccessType) _parameter.get(ParameterValues.ACCESSTYPE);
-        //create
+        // create
         if (!accessType.getUUID().equals(UUID.fromString("1dd13a42-e04f-4bce-85cf-3931ae94267f"))) {
             ret = super.check4SimpleAccessCheck(_parameter, _instance);
         }
@@ -141,9 +132,9 @@ public abstract class InheritAccessCheck4Object_Base
     }
 
     /**
-     * @param _parameter    Parameter as passed by the eFaps API
-     * @param _instance     Instanc the parent is wanted for
-     * @param _accessType   AccessType
+     * @param _parameter Parameter as passed by the eFaps API
+     * @param _instance Instanc the parent is wanted for
+     * @param _accessType AccessType
      * @return Instance of the parent if found
      * @throws EFapsException on error
      */
@@ -156,12 +147,12 @@ public abstract class InheritAccessCheck4Object_Base
         final Properties props = getProperties(_parameter);
         final String parentAttribute = props.getProperty(_instance.getType().getName() + ".ParentAttribute");
         if (parentAttribute != null) {
-            //create
+            // create
             if (!_instance.isValid()
                             && _accessType.getUUID().equals(UUID.fromString("1dd13a42-e04f-4bce-85cf-3931ae94267f"))) {
-                @SuppressWarnings("unchecked")
-                final Map<Attribute, Object[]> values = (Map<Attribute, Object[]>) _parameter.get(
-                                ParameterValues.NEW_VALUES);
+                @SuppressWarnings("unchecked") final Map<Attribute, Object[]> values = (Map<Attribute, Object[]>) _parameter
+                                .get(
+                                                ParameterValues.NEW_VALUES);
                 for (final Entry<Attribute, Object[]> entry : values.entrySet()) {
                     if (parentAttribute.equals(entry.getKey().getName())) {
                         final Long parentId = (Long) entry.getValue()[0];
@@ -195,7 +186,8 @@ public abstract class InheritAccessCheck4Object_Base
                                                      final AccessType _accessType)
         throws EFapsException
     {
-        // check if for this objects something is defined, if not go for the parent object
+        // check if for this objects something is defined, if not go for the
+        // parent object
         final Map<Instance, Boolean> ret = new HashMap<>();
         final StringBuilder cmd = new StringBuilder();
         final Map<Long, List<Long>> typeid2objectids = new HashMap<>();
@@ -212,10 +204,10 @@ public abstract class InheritAccessCheck4Object_Base
             }
         }
         cmd.append("select TYPEID, OBJID ")
-            .append(" from T_ACCESS4OBJ ")
-            .append(" where (");
+                        .append(" from T_ACCESS4OBJ ")
+                        .append(" where (");
         boolean first = true;
-        for (final Entry<Long, List<Long>>entry : typeid2objectids.entrySet()) {
+        for (final Entry<Long, List<Long>> entry : typeid2objectids.entrySet()) {
             if (first) {
                 first = false;
             } else {
@@ -235,22 +227,12 @@ public abstract class InheritAccessCheck4Object_Base
         }
         cmd.append(")");
         final Set<Instance> instan = new HashSet<>();
-        ConnectionResource con = null;
-        try {
-            con = Context.getThreadContext().getConnectionResource();
-            Statement stmt = null;
-            try {
-                stmt = con.createStatement();
-                final ResultSet rs = stmt.executeQuery(cmd.toString());
-                while (rs.next()) {
-                    instan.add(Instance.get(Type.get(rs.getLong(1)), rs.getLong(2)));
-                }
-                rs.close();
-            } finally {
-                if (stmt != null) {
-                    stmt.close();
-                }
+        try (var stmt = Context.readOnlyConnection().createStatement()) {
+            final ResultSet rs = stmt.executeQuery(cmd.toString());
+            while (rs.next()) {
+                instan.add(Instance.get(Type.get(rs.getLong(1)), rs.getLong(2)));
             }
+            rs.close();
         } catch (final SQLException e) {
             InheritAccessCheck4Object_Base.LOG.error("sql statement '" + cmd.toString() + "' not executable!", e);
         } finally {
@@ -297,9 +279,9 @@ public abstract class InheritAccessCheck4Object_Base
     }
 
     /**
-     * @param _parameter    Parameter as passed by the eFaps API
-     * @param _instances    Instances the parent is wanted for
-     * @param _accessType   AccessType
+     * @param _parameter Parameter as passed by the eFaps API
+     * @param _instances Instances the parent is wanted for
+     * @param _accessType AccessType
      * @return Instance of the parent if found
      * @throws EFapsException on error
      */
