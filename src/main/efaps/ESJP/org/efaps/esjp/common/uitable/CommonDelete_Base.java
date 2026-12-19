@@ -25,9 +25,8 @@ import org.efaps.admin.event.Parameter.ParameterValues;
 import org.efaps.admin.event.Return;
 import org.efaps.admin.program.esjp.EFapsApplication;
 import org.efaps.admin.program.esjp.EFapsUUID;
-import org.efaps.db.Delete;
 import org.efaps.db.Instance;
-import org.efaps.db.PrintQuery;
+import org.efaps.eql.EQL;
 import org.efaps.esjp.common.AbstractCommon;
 import org.efaps.util.EFapsException;
 
@@ -66,7 +65,7 @@ public abstract class CommonDelete_Base
                 for (final Instance instance : getInstancesToDelete(_parameter, oid)) {
                     if (instance.isValid()) {
                         if (getValidate4Instance(_parameter, instance)) {
-                            new Delete(instance).execute();
+                            EQL.builder().delete(instance).execute();
                         }
                     }
                 }
@@ -92,14 +91,16 @@ public abstract class CommonDelete_Base
         final Map<Integer, String> properties = analyseProperty(_parameter, "Select4Delete");
         if (inst.isValid() && !properties.isEmpty()) {
             for (final String select : properties.values()) {
-                final PrintQuery print = new PrintQuery(inst);
-                print.addSelect(select);
-                print.execute();
-                final Object selObj = print.getSelect(select);
-                if (selObj instanceof Instance) {
-                    ret.add((Instance) selObj);
-                } else if (selObj instanceof String) {
-                    ret.add(Instance.get((String) selObj));
+                final var eval = EQL.builder().print(inst)
+                                .select(select).as("Select4Delete")
+                                .evaluate();
+                if (eval.next()) {
+                    final Object selObj = eval.get("Select4Delete");
+                    if (selObj instanceof Instance) {
+                        ret.add((Instance) selObj);
+                    } else if (selObj instanceof String) {
+                        ret.add(Instance.get((String) selObj));
+                    }
                 }
             }
         } else {
