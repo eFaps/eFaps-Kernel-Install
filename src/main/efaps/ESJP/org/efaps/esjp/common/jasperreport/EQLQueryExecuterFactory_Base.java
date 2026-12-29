@@ -24,7 +24,6 @@ import org.slf4j.LoggerFactory;
 
 import net.sf.jasperreports.engine.JRDataset;
 import net.sf.jasperreports.engine.JRException;
-import net.sf.jasperreports.engine.JRPropertiesMap;
 import net.sf.jasperreports.engine.JRValueParameter;
 import net.sf.jasperreports.engine.JasperReportsContext;
 import net.sf.jasperreports.engine.query.JRQueryExecuter;
@@ -64,33 +63,21 @@ public abstract class EQLQueryExecuterFactory_Base
      * This method is called at fill time for reports/datasets having a query supported by
      * this factory.
      *
-     * @param _jasperReportsContext the JasperReportsContext
-     * @param _dataset the dataset containing the query, fields, etc
-     * @param _parameters map of value parameters (instances of {@link JRValueParameter JRValueParameter})
+     * @param jasperReportsContext the JasperReportsContext
+     * @param dataset the dataset containing the query, fields, etc
+     * @param parameters map of value parameters (instances of {@link JRValueParameter JRValueParameter})
      *  indexed by name
      *
      * @return a query executer
      * @throws JRException on error
      */
     @Override
-    public JRQueryExecuter createQueryExecuter(final JasperReportsContext _jasperReportsContext,
-                                               final JRDataset _dataset,
-                                               final Map<String, ? extends JRValueParameter> _parameters)
+    public JRQueryExecuter createQueryExecuter(final JasperReportsContext jasperReportsContext,
+                                               final JRDataset dataset,
+                                               final Map<String, ? extends JRValueParameter> parameters)
         throws JRException
     {
-        final JRPropertiesMap properties = _dataset.getPropertiesMap();
-        String version = "";
-        if (properties.containsProperty("org.efaps.eql.Version")) {
-            version = properties.getProperty("org.efaps.eql.Version");
-        }
-        LOG.debug("Creating JRQueryExecuter with version {}", version);
-        JRQueryExecuter executer;
-        if (version.equals("2")) {
-            executer = new EQL2QueryExecuter(_jasperReportsContext, _dataset, _parameters);
-        } else {
-            executer = new EQLQueryExecuter(_jasperReportsContext, _dataset, _parameters);
-        }
-        return executer;
+        return new EQL2QueryExecuter(jasperReportsContext, dataset, parameters);
     }
 
     /**
